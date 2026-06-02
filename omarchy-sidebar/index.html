@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Omarchy Sidebar</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="sidebar" aria-label="Omarchy sidebar">
+      <div class="sidebar-logo" title="Omarchy"></div>
+
+      <section class="workspaces" aria-label="Workspaces" id="workspaces">
+        <button class="workspace active">1</button>
+        <button class="workspace">2</button>
+        <button class="workspace">3</button>
+        <button class="workspace">4</button>
+        <button class="workspace">5</button>
+      </section>
+
+      <time class="clock" aria-label="Clock">
+        <span class="clock-icon clock-icon-offset" aria-hidden="true">󰃭</span>
+        <span class="clock-date-day">--</span>
+        <span class="clock-date-month">--</span>
+        <span class="clock-icon clock-icon-offset" aria-hidden="true">󰥔</span>
+        <span class="clock-time-hour">--</span>
+        <span class="clock-time-minute">--</span>
+      </time>
+
+      <section class="status" aria-label="Status">
+        <div class="status-item language-item" id="language-icon" title="Keyboard language">--</div>
+        <div class="status-item volume-item" id="volume-icon" title="Volume"></div>
+        <div class="status-item network-item" id="network-icon" title="Network"></div>
+        <div class="status-item hidden" id="battery-icon" title="Battery"></div>
+
+        <div class="status-metric" title="CPU">
+          <span class="status-icon status-icon-wide-offset" id="cpu-icon"></span>
+          <span class="status-value" id="cpu-value">--%</span>
+        </div>
+        <div class="status-metric" title="Memory">
+          <span class="status-icon status-icon-wide-offset" id="memory-icon"></span>
+          <span class="status-value" id="memory-value">--%</span>
+        </div>
+        <div class="status-metric hidden" id="gpu-metric" title="GPU">
+          <span class="status-icon status-icon-offset" id="gpu-icon"></span>
+          <span class="status-value" id="gpu-value">--%</span>
+        </div>
+      </section>
+    </main>
+
+    <script type="module">
+      const workspaces = document.querySelector('#workspaces');
+      const clockDateDay = document.querySelector('.clock-date-day');
+      const clockDateMonth = document.querySelector('.clock-date-month');
+      const clockTimeHour = document.querySelector('.clock-time-hour');
+      const clockTimeMinute = document.querySelector('.clock-time-minute');
+      const cpuIcon = document.querySelector('#cpu-icon');
+      const cpuValue = document.querySelector('#cpu-value');
+      const gpuMetric = document.querySelector('#gpu-metric');
+      const gpuIcon = document.querySelector('#gpu-icon');
+      const gpuValue = document.querySelector('#gpu-value');
+      const memoryIcon = document.querySelector('#memory-icon');
+      const memoryValue = document.querySelector('#memory-value');
+      const languageIcon = document.querySelector('#language-icon');
+      const volumeIcon = document.querySelector('#volume-icon');
+      const networkIcon = document.querySelector('#network-icon');
+      const batteryIcon = document.querySelector('#battery-icon');
+      let latestGlazeOutput;
+      let shellExec;
+
+      const STATUS_ICON_GAP = ' ';
+      const statusIcon = icon => `${icon}${STATUS_ICON_GAP}`;
+      const STATUS_ICONS = {
+        cpu: statusIcon('  '),
+        gpu: statusIcon('󰢮 '),
+        memory: statusIcon('  '),
+        volumeMuted: statusIcon('󰝟'),
+        volumeLow: statusIcon('󰕿'),
+        volumeMedium: statusIcon('󰖀'),
+        volumeHigh: statusIcon('󰕾'),
+        networkEthernet: statusIcon('󰈀 '),
+        networkDisconnected: statusIcon('󰖪'),
+        wifiFull: statusIcon('󰤨'),
+        wifiHigh: statusIcon('󰤥'),
+        wifiMedium: statusIcon('󰤢'),
+        wifiLow: statusIcon('󰤟'),
+        wifiEmpty: statusIcon('󰤯'),
+        batteryCharging: statusIcon('󰂄'),
+        batteryFull: statusIcon('󰁹'),
+        batteryHigh: statusIcon('󰂂'),
+        batteryMedium: statusIcon('󰂀'),
+        batteryLow: statusIcon('󰁾'),
+        batteryEmpty: statusIcon('󰁺'),
+      };
+
+      function getLanguageLabel(layout) {
+        const language = layout?.split('-')[0]?.toUpperCase();
+
+        if (language === 'ES') return 'ES';
+        return 'EN';
+      }
+
+      cpuIcon.textContent = STATUS_ICONS.cpu;
+      gpuIcon.textContent = STATUS_ICONS.gpu;
+      memoryIcon.textContent = STATUS_ICONS.memory;
+      languageIcon.textContent = 'EN';
+      networkIcon.textContent = STATUS_ICONS.networkDisconnected;
+      volumeIcon.textContent = STATUS_ICONS.volumeHigh;
+
+      function getVolumeIcon(audioOutput) {
+        const device = audioOutput.defaultPlaybackDevice;
+
+        if (!device || device.isMuted || device.volume === 0) return STATUS_ICONS.volumeMuted;
+        if (device.volume < 35) return STATUS_ICONS.volumeLow;
+        if (device.volume < 70) return STATUS_ICONS.volumeMedium;
+        return STATUS_ICONS.volumeHigh;
+      }
+
+      function getNetworkIcon(networkOutput) {
+        const interfaceType = networkOutput.defaultInterface?.type;
+        const signal = networkOutput.defaultGateway?.signalStrength ?? 0;
+
+        if (interfaceType === 'ethernet') return STATUS_ICONS.networkEthernet;
+        if (interfaceType !== 'wifi') return STATUS_ICONS.networkDisconnected;
+        if (signal >= 80) return STATUS_ICONS.wifiFull;
+        if (signal >= 60) return STATUS_ICONS.wifiHigh;
+        if (signal >= 40) return STATUS_ICONS.wifiMedium;
+        if (signal >= 20) return STATUS_ICONS.wifiLow;
+        return STATUS_ICONS.wifiEmpty;
+      }
+
+      function getBatteryIcon(batteryOutput) {
+        if (!batteryOutput || batteryOutput.state === 'unknown') return null;
+        if (batteryOutput.isCharging) return STATUS_ICONS.batteryCharging;
+        if (batteryOutput.chargePercent > 90) return STATUS_ICONS.batteryFull;
+        if (batteryOutput.chargePercent > 70) return STATUS_ICONS.batteryHigh;
+        if (batteryOutput.chargePercent > 40) return STATUS_ICONS.batteryMedium;
+        if (batteryOutput.chargePercent > 20) return STATUS_ICONS.batteryLow;
+        return STATUS_ICONS.batteryEmpty;
+      }
+
+      async function updateGpuUsage() {
+        if (!shellExec) return;
+
+        try {
+          const result = await shellExec('nvidia-smi.exe', [
+            '--query-gpu=utilization.gpu',
+            '--format=csv,noheader,nounits',
+          ]);
+
+          const usage = Number.parseInt(result.stdout.trim().split('\n')[0], 10);
+
+          if (Number.isNaN(usage)) return;
+
+          gpuValue.textContent = `${usage}%`;
+          gpuMetric.classList.remove('hidden');
+        } catch (error) {
+          console.error('Failed to read NVIDIA GPU usage:', error);
+          gpuMetric.classList.add('hidden');
+        }
+      }
+
+      function renderWorkspaces(items = [], focusedName = '1') {
+        const visibleItems = items.length > 0
+          ? items.slice(0, 5)
+          : ['1', '2', '3', '4', '5'].map(name => ({ name }));
+
+        workspaces.replaceChildren(
+          ...visibleItems.map(workspace => {
+            const name = workspace.displayName ?? workspace.name;
+            const isFocused = workspace.hasFocus || workspace.name === focusedName;
+            const button = document.createElement('button');
+
+            button.className = `workspace${isFocused ? ' active' : ''}`;
+            button.textContent = name;
+            button.title = `Workspace ${name}`;
+            button.addEventListener('click', () => {
+              latestGlazeOutput?.runCommand?.(`focus --workspace ${workspace.name}`);
+            });
+
+            return button;
+          }),
+        );
+      }
+
+      function updateClock() {
+        const now = new Date();
+
+        clockDateDay.textContent = new Intl.DateTimeFormat('en-US', {
+          day: '2-digit',
+        }).format(now);
+
+        clockDateMonth.textContent = new Intl.DateTimeFormat('en-US', {
+          month: '2-digit',
+        }).format(now);
+
+        const [hour, minute] = new Intl.DateTimeFormat('en', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }).format(now).split(':');
+
+        clockTimeHour.textContent = hour;
+        clockTimeMinute.textContent = minute;
+      }
+
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      import('https://esm.sh/zebar@3.0')
+        .then(zebar => {
+          shellExec = zebar.shellExec;
+          updateGpuUsage();
+          setInterval(updateGpuUsage, 3000);
+
+          const providers = zebar.createProviderGroup({
+            glazewm: { type: 'glazewm' },
+            cpu: { type: 'cpu', refreshInterval: 2000 },
+            memory: { type: 'memory', refreshInterval: 5000 },
+            audio: { type: 'audio' },
+            keyboard: { type: 'keyboard', refreshInterval: 1000 },
+            network: { type: 'network', refreshInterval: 5000 },
+            battery: { type: 'battery', refreshInterval: 10000 },
+          });
+
+          providers.onOutput(outputMap => {
+            const output = outputMap.glazewm;
+
+            if (outputMap.cpu) {
+              cpuValue.textContent = `${Math.round(outputMap.cpu.usage)}%`;
+            }
+
+            if (outputMap.memory) {
+              memoryValue.textContent = `${Math.round(outputMap.memory.usage)}%`;
+            }
+
+            if (outputMap.audio) {
+              volumeIcon.textContent = getVolumeIcon(outputMap.audio);
+              volumeIcon.title = `Volume ${Math.round(outputMap.audio.defaultPlaybackDevice?.volume ?? 0)}%`;
+            }
+
+            if (outputMap.keyboard) {
+              languageIcon.textContent = getLanguageLabel(outputMap.keyboard.layout);
+              languageIcon.title = `Keyboard ${outputMap.keyboard.layout ?? 'EN'}`;
+            }
+
+            if (outputMap.network) {
+              networkIcon.textContent = getNetworkIcon(outputMap.network);
+              networkIcon.title = outputMap.network.defaultGateway?.ssid
+                ? `Wi-Fi ${outputMap.network.defaultGateway.ssid} ${outputMap.network.defaultGateway.signalStrength ?? 0}%`
+                : 'Network';
+            }
+
+            if (outputMap.battery) {
+              const icon = getBatteryIcon(outputMap.battery);
+
+              batteryIcon.classList.toggle('hidden', !icon);
+
+              if (icon) {
+                batteryIcon.textContent = icon;
+                batteryIcon.title = `Battery ${Math.round(outputMap.battery.chargePercent)}%`;
+              }
+            } else {
+              batteryIcon.classList.add('hidden');
+            }
+
+            if (!output) return;
+
+            latestGlazeOutput = output;
+            renderWorkspaces(
+              output.currentWorkspaces ?? [],
+              output.focusedWorkspace?.name,
+            );
+          });
+
+          providers.onError(errorMap => {
+            console.error('Zebar provider error:', errorMap);
+            renderWorkspaces();
+          });
+        })
+        .catch(error => {
+          console.error('Failed to load Zebar client API:', error);
+          renderWorkspaces();
+        });
+    </script>
+  </body>
+</html>

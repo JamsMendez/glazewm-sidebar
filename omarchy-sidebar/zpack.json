@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/glzr-io/zebar/main/resources/zpack-schema.json",
+  "name": "omarchy-sidebar",
+  "version": "1.0.0",
+  "description": "Right-side Omarchy-inspired sidebar for GlazeWM.",
+  "tags": ["sidebar", "glazewm", "omarchy"],
+  "widgets": [
+    {
+      "name": "sidebar",
+      "htmlPath": "index.html",
+      "zOrder": "bottom_most",
+      "shownInTaskbar": false,
+      "focused": false,
+      "resizable": false,
+      "transparent": true,
+      "includeFiles": ["index.html", "styles.css"],
+      "caching": {
+        "defaultOnlineUrl": null,
+        "defaultMonitorId": null
+      },
+      "privileges": {
+        "shellCommands": [
+          {
+            "program": "nvidia-smi.exe",
+            "argsRegex": "^--query-gpu=utilization\\.gpu --format=csv,noheader,nounits$"
+          }
+        ]
+      },
+      "presets": [
+        {
+          "name": "right",
+          "anchor": "top_right",
+          "offsetX": "0",
+          "offsetY": "0",
+          "width": "48px",
+          "height": "100%",
+          "monitorSelection": { "type": "all" },
+          "dockToEdge": {
+            "enabled": true,
+            "edge": "right",
+            "windowMargin": "0px"
+          }
+        }
+      ]
+    }
+  ]
+}
